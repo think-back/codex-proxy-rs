@@ -13,6 +13,7 @@ export interface ApiKeyFormValue {
   peerSharing: ApiKeyPeerSharing
   providerRequestProfileOverrides: ProviderRequestProfiles
   installationSeed: string
+  rotateImmediatelyOnCapacityError: boolean
   customKey: string
   name: string
   label: string
@@ -80,7 +81,11 @@ export function useApiKeyEditor(options: {
           dailyLimitUsd: form.value.dailyLimitUsd.trim() || '0',
           weeklyLimitUsd: form.value.weeklyLimitUsd.trim() || '0',
         }
-        const profiles = encodeKeyProfiles(form.value.providerRequestProfileOverrides, form.value.installationSeed)
+        const profiles = encodeKeyProfiles(
+          form.value.providerRequestProfileOverrides,
+          form.value.installationSeed,
+          form.value.rotateImmediatelyOnCapacityError,
+        )
         const current = editingKey.value
         let created: { key: string, name: string } | undefined
         if (current) {
@@ -89,7 +94,7 @@ export function useApiKeyEditor(options: {
             id: current.id,
             ...payload,
             providerRequestProfileOverrides: requestProfileChanges(
-              encodeKeyProfiles(original.profiles, original.installationSeed),
+              encodeKeyProfiles(original.profiles, original.installationSeed, original.rotateImmediatelyOnCapacityError),
               profiles,
             ),
           })
@@ -149,6 +154,7 @@ function emptyForm(): ApiKeyFormValue {
     },
     providerRequestProfileOverrides: {},
     installationSeed: '',
+    rotateImmediatelyOnCapacityError: false,
     customKey: '',
     name: '',
     label: '',
@@ -167,12 +173,13 @@ function limitInputValue(limit: string | number) {
 }
 
 export function apiKeyFormValue(key: ApiKey): ApiKeyFormValue {
-  const { profiles, installationSeed } = decodeKeyProfiles(cloneDeep(key.providerRequestProfileOverrides))
+  const { profiles, installationSeed, rotateImmediatelyOnCapacityError } = decodeKeyProfiles(cloneDeep(key.providerRequestProfileOverrides))
   return {
     validity: { ...key.validity },
     peerSharing: { ...key.peerSharing },
     providerRequestProfileOverrides: profiles,
     installationSeed,
+    rotateImmediatelyOnCapacityError,
     customKey: '',
     name: key.name,
     label: key.label ?? '',
