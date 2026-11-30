@@ -3,7 +3,7 @@
 use gateway_core::account::OpaqueProviderData;
 use provider_openai::profile::identity::RequestProfileSelection;
 use provider_openai::profile::selection::ClientProfileSelection;
-use provider_openai::profile::{CodexWireProfile, CodexWireProfileState};
+use provider_openai::profile::{CapacityErrorPolicy, CodexWireProfile, CodexWireProfileState};
 use provider_openai::transport::headers::build_codex_model_headers;
 use serde_json::{Value, json};
 
@@ -208,4 +208,178 @@ fn preset_identity_round_trip_preserves_request_headers_and_official_preview() {
             .expose_to_provider()["versionSource"],
         "official"
     );
+}
+
+#[test]
+fn capacity_policy_defaults_preserve_existing_profile_snapshots() {
+    let profile = CodexWireProfile::default();
+    let frozen = serde_json::to_value(&profile).unwrap();
+    assert!(frozen.get("capacity_error_policy").is_none());
+    let restored: CodexWireProfile = serde_json::from_value(frozen).unwrap();
+    assert_eq!(
+        restored.capacity_error_policy,
+        CapacityErrorPolicy::RetryThenRotate
+    );
+
+    let state = CodexWireProfileState::new(profile);
+    let mut configuration = ClientProfileSelection::default()
+        .document()
+        .unwrap()
+        .into_inner();
+    for explicit_default in [false, true] {
+        if explicit_default {
+            configuration.insert("capacityErrorPolicy".to_owned(), json!("retry_then_rotate"));
+        }
+        let resolved =
+            RequestProfileSelection::parse(&OpaqueProviderData::new(configuration.clone()))
+                .unwrap()
+                .resolve(&state)
+                .unwrap();
+        assert_eq!(
+            resolved.capacity_error_policy,
+            CapacityErrorPolicy::RetryThenRotate
+        );
+    }
+}
+
+#[test]
+fn capacity_policy_survives_preset_custom_and_inherited_profiles() {
+    let state = CodexWireProfileState::new(CodexWireProfile::default());
+    for configuration in [
+        json!({"client":"cli", "platform":"linux", "versionMode":"latest", "capacityErrorPolicy":"rotate_immediately"}),
+        json!({"mode":"custom", "userAgent":"codex-tui/1.0.0", "capacityErrorPolicy":"rotate_immediately"}),
+        json!({"inherit":{"capacityErrorPolicy":"rotate_immediately"}}),
+        json!({"inherit":{"capacityErrorPolicy":"rotate_immediately", "installationSeed":"3b11bc82-c666-417d-b9ff-2a34fd040385"}}),
+    ] {
+        let configuration = document(configuration);
+        let resolved = RequestProfileSelection::parse(&configuration)
+            .unwrap()
+            .resolve(&state)
+            .unwrap();
+        assert_eq!(
+            resolved.capacity_error_policy,
+            CapacityErrorPolicy::RotateImmediately
+        );
+        let frozen: CodexWireProfile =
+            serde_json::from_value(serde_json::to_value(&resolved).unwrap()).unwrap();
+        assert_eq!(
+            frozen.capacity_error_policy,
+            CapacityErrorPolicy::RotateImmediately
+        );
+        let preview = state
+            .preview_selection(&configuration)
+            .unwrap()
+            .into_inner();
+        assert_eq!(
+            preview["configuration"]["capacityErrorPolicy"],
+            "rotate_immediately"
+        );
+        let previewed = RequestProfileSelection::parse(&document(preview["configuration"].clone()))
+            .unwrap()
+            .resolve(&state)
+            .unwrap();
+        assert_eq!(
+            previewed.capacity_error_policy,
+            CapacityErrorPolicy::RotateImmediately
+        );
+    }
+    assert_eq!(
+        state.snapshot().capacity_error_policy,
+        CapacityErrorPolicy::RetryThenRotate
+    );
+}
+
+#[test]
+fn capacity_policy_rejects_unknown_values_and_inherited_fields() {
+    for policy in [
+        json!("unknown"),
+        json!("RotateImmediately"),
+        json!(null),
+        json!(true),
+        json!(1),
+    ] {
+        for configuration in [
+            json!({"mode":"custom", "userAgent":"codex-tui/1.0.0", "capacityErrorPolicy":policy}),
+            json!({"inherit":{"capacityErrorPolicy":policy}}),
+        ] {
+            assert!(
+                RequestProfileSelection::parse(&document(configuration.clone())).is_err(),
+                "{configuration}"
+            );
+        }
+    }
+    for configuration in [
+        json!({"inherit":{}}),
+        json!({"inherit":{"capacityErrorPolicy":"rotate_immediately", "unknown":true}}),
+        json!({"inherit":{"userAgent":"codex-tui/1.0.0"}}),
+    ] {
+        assert!(
+            RequestProfileSelection::parse(&document(configuration.clone())).is_err(),
+            "{configuration}"
+        );
+    }
+}
+
+#[test]
+fn batch_identity_changes_keep_each_keys_capacity_policy() {
+    use provider_openai::profile::identity::merge_batch_key_profile;
+
+    let preset = json!({"client": "cli", "platform":"linux", "versionMode":"latest"});
+    let seed = "5d774376-8481-43d1-8b0c-b739ef937b05";
+    let replacement = "d3228d4e-7c6f-4d77-a245-89baf5f3959c";
+    let rotate = json!("rotate_immediately");
+    let inherited = json!({"inherit":{"capacityErrorPolicy":rotate}});
+    let inherited_with_seed =
+        json!({"inherit":{"capacityErrorPolicy":rotate, "installationSeed":seed}});
+    let mut custom = json!({"mode":"custom","userAgent":"codex-tui/0.156.1"});
+    custom["capacityErrorPolicy"] = rotate.clone();
+
+    // 只换身份时容量策略随 Key 保留；清除身份回到继承时策略仍保留
+    for (current, with_seed) in [
+        (&inherited, false),
+        (&inherited_with_seed, true),
+        (&custom, false),
+    ] {
+        let current = document(current.clone());
+        let mut expected = preset.clone();
+        expected["capacityErrorPolicy"] = rotate.clone();
+        if with_seed {
+            expected["installationSeed"] = json!(seed);
+        }
+        assert_eq!(
+            merge_batch_key_profile(Some(&current), Some(&Some(document(preset.clone()))), None)
+                .unwrap(),
+            Some(document(expected))
+        );
+        let next = merge_batch_key_profile(Some(&current), Some(&None), None)
+            .unwrap()
+            .unwrap();
+        let fields = gateway_core::settings::request_profiles::inherited_fields(&next).unwrap();
+        assert_eq!(fields["capacityErrorPolicy"], rotate);
+        assert_eq!(fields.contains_key("installationSeed"), with_seed);
+    }
+    // 只换种子时策略保留
+    assert_eq!(
+        merge_batch_key_profile(
+            Some(&document(inherited)),
+            None,
+            Some(replacement.parse().unwrap())
+        )
+        .unwrap(),
+        Some(document(
+            json!({"inherit":{"installationSeed":replacement, "capacityErrorPolicy":rotate}})
+        ))
+    );
+    // 未启用的 Key 不会被批量编辑写入策略
+    assert_eq!(
+        merge_batch_key_profile(None, Some(&Some(document(preset.clone()))), None).unwrap(),
+        Some(document(preset))
+    );
+    // 批量编辑不能直接下发容量策略
+    for embedded in [
+        json!({"capacityErrorPolicy":"rotate_immediately", "mode":"custom", "userAgent":"codex-tui/1.0.0"}),
+        json!({"inherit":{"capacityErrorPolicy":"rotate_immediately"}}),
+    ] {
+        assert!(merge_batch_key_profile(None, Some(&Some(document(embedded))), None).is_err());
+    }
 }

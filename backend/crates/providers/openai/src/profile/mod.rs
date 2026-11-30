@@ -21,4 +21,4 @@ pub use release::{
 use release::{
     ARTIFACT_PROFILE_CACHE_RENEW_INTERVAL, ARTIFACT_PROFILE_CACHE_TTL, numeric_dotted_version,
 };
-pub use state::{CodexWireProfile, CodexWireProfileState};
+pub use state::{CapacityErrorPolicy, CodexWireProfile, CodexWireProfileState};

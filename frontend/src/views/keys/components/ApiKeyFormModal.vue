@@ -3,12 +3,13 @@ import type { ApiKeyFormValue } from '../composables/useApiKeyEditor'
 
 import type { AccountGroupRef, ApiKeyPeerSharing } from '@/api'
 import type { BuiltinProvider } from '@/providers/catalog'
-import { ZButton, ZDialog, ZForm, ZFormItem, ZInput } from '@codex-proxy/ui'
+import { ZButton, ZDialog, ZForm, ZFormItem, ZInput, ZSwitch } from '@codex-proxy/ui'
 import { KeyRound } from '@lucide/vue'
 
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AccountGroupCheckboxGrid from '@/components/AccountGroupCheckboxGrid.vue'
+import HelpPopover from '@/components/HelpPopover.vue'
 import ProviderSettingsSection from '@/components/ProviderSettingsSection.vue'
 import ProviderRequestProfilesEditor from '@/components/request-profile/index.vue'
 import { isValidInstallationSeed } from '@/providers/openai/request-profile/installationSeed'
@@ -169,6 +170,21 @@ function updatePeerSharing(key: keyof ApiKeyPeerSharing, value: boolean) {
           v-model="form.installationSeed" :error="installationSeedError" :disabled="saving"
           :placeholder="t('settings.clientProfile.installationSeedPlaceholder')"
         />
+
+        <ZFormItem v-if="provider === 'openai' && editing" :label="t('keys.editor.rotateImmediatelyOnCapacityError')">
+          <template #label-extra>
+            <HelpPopover
+              :label="t('keys.editor.rotateImmediatelyOnCapacityError')"
+              :content="t('keys.editor.rotateImmediatelyOnCapacityErrorHelp')"
+            />
+          </template>
+          <ZSwitch
+            :model-value="form.rotateImmediatelyOnCapacityError"
+            :aria-label="t('keys.editor.rotateImmediatelyOnCapacityError')"
+            :disabled="saving"
+            @update:model-value="updateForm('rotateImmediatelyOnCapacityError', $event)"
+          />
+        </ZFormItem>
       </ProviderSettingsSection>
     </ZForm>
 
