@@ -50,7 +50,7 @@ jobs:
           platform: linux-amd64
           rust-image: ${{ steps.toolchains.outputs.rust_image }}
         env:
-          CPR_VERSION: '3.62.1-rc.1'
+          CPR_VERSION: '3.62.1'
           CPR_GIT_SHA: ${{ inputs.ref }}
           CPR_BUILD_TYPE: source
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -127,7 +127,7 @@ jobs:
           load: true
           tags: ${{ env.CPR_IMAGE }}
           labels: |
-            org.opencontainers.image.version=3.62.1-rc.1
+            org.opencontainers.image.version=3.62.1
             org.opencontainers.image.revision=${{ inputs.ref }}
           no-cache-filters: |
             runtime-base
@@ -147,7 +147,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(docker run --rm --network none "$CPR_IMAGE" /app/bin/codex-proxy-rs --version)" = '3.62.1-rc.1'
+          test "$(docker run --rm --network none "$CPR_IMAGE" /app/bin/codex-proxy-rs --version)" = '3.62.1'
           mkdir -p deployment-image
           docker image inspect --format '{{.Id}}' "$CPR_IMAGE" > deployment-image/image-id.txt
           docker save "$CPR_IMAGE" | gzip -1 > deployment-image/runtime.tar.gz
