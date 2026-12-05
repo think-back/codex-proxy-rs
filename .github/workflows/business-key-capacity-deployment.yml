@@ -12,7 +12,7 @@ jobs:
   quality:
     uses: ./.github/workflows/_quality.yml
     with:
-      ref: 7ee82293abbad99d1591b9450a0aad41eac38a7c
+      ref: 47050a4777bc32b5f3c07bb32af6ac27d46835c3
 
   container:
     permissions:
@@ -20,5 +20,5 @@ jobs:
       security-events: write
     uses: ./.github/workflows/_container.yml
     with:
-      ref: 7ee82293abbad99d1591b9450a0aad41eac38a7c
+      ref: 47050a4777bc32b5f3c07bb32af6ac27d46835c3
       source_build: false
