@@ -1,0 +1,24 @@
+name: Build client key capacity deployment
+
+on:
+  push:
+    branches:
+      - deploy/business-key-capacity-3.62.1-rc.1
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    uses: ./.github/workflows/_quality.yml
+    with:
+      ref: 7ee82293abbad99d1591b9450a0aad41eac38a7c
+
+  container:
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/_container.yml
+    with:
+      ref: 7ee82293abbad99d1591b9450a0aad41eac38a7c
+      source_build: false
